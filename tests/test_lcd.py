@@ -6,7 +6,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from PIL import Image
-from spaced_rgb.lcd import LCDController, clock_frame, configure_display, encode_frame, image_frame, send_frame, cpu_temperature, temperature_frame
+from spaced_rgb.lcd import (LCDController, clock_frame, configure_display, encode_frame,
+                            image_frame, send_frame, cpu_temperature, temperature_frame, warm_encoder)
 
 
 class LCD(unittest.TestCase):
@@ -161,6 +162,59 @@ class LCD(unittest.TestCase):
         with patch("spaced_rgb.lcd.shutil.which", return_value=None):
             with self.assertRaisesRegex(RuntimeError, "apt install ffmpeg"):
                 encode_frame(clock_frame())
+
+    @staticmethod
+    def fake_encoder(directory, script):
+        encoder = Path(directory) / "ffmpeg"
+        encoder.write_text("#!/bin/sh\n" + script + "\n")
+        encoder.chmod(0o755)
+        return encoder
+
+    def test_cold_first_encode_survives_the_old_timeout(self):
+        # issue 2: the first encode slept past the old 10 s limit; the new
+        # 30 s window lets the first click succeed without a retry.
+        with TemporaryDirectory() as directory:
+            encoder = self.fake_encoder(directory, "cat >/dev/null; sleep 11; printf h264")
+            with patch("spaced_rgb.lcd.shutil.which", return_value=str(encoder)):
+                self.assertEqual(encode_frame(clock_frame()), b"h264")
+
+    def test_timeout_retries_once_and_succeeds(self):
+        with TemporaryDirectory() as directory:
+            counter = Path(directory) / "count"
+            encoder = self.fake_encoder(directory, f"""
+n=$(cat {counter} 2>/dev/null || echo 0); n=$((n+1)); echo $n > {counter}
+cat >/dev/null
+if [ "$n" = 1 ]; then sleep 5; else printf h264; fi
+""")
+            with patch("spaced_rgb.lcd.shutil.which", return_value=str(encoder)):
+                self.assertEqual(encode_frame(clock_frame(), timeout=1), b"h264")
+            self.assertEqual(counter.read_text().strip(), "2")
+
+    def test_repeated_timeout_shows_actionable_error(self):
+        with TemporaryDirectory() as directory:
+            counter = Path(directory) / "count"
+            encoder = self.fake_encoder(directory, f"""
+n=$(cat {counter} 2>/dev/null || echo 0); n=$((n+1)); echo $n > {counter}
+cat >/dev/null; sleep 5
+""")
+            with patch("spaced_rgb.lcd.shutil.which", return_value=str(encoder)):
+                with self.assertRaisesRegex(RuntimeError, "timed out after 1 seconds"):
+                    encode_frame(clock_frame(), timeout=1)
+            self.assertEqual(counter.read_text().strip(), "2")
+
+    def test_failing_encoder_keeps_the_error_message(self):
+        with TemporaryDirectory() as directory:
+            encoder = self.fake_encoder(directory, "cat >/dev/null; echo broken 1>&2; exit 1")
+            with patch("spaced_rgb.lcd.shutil.which", return_value=str(encoder)):
+                with self.assertRaisesRegex(RuntimeError, "LCD encoding failed: broken"):
+                    encode_frame(clock_frame())
+
+    def test_start_up_warm_up_encodes_once_and_never_raises(self):
+        with patch("spaced_rgb.lcd.encode_frame") as encode:
+            warm_encoder()
+            encode.assert_called_once()
+        with patch("spaced_rgb.lcd.encode_frame", side_effect=RuntimeError("no ffmpeg")):
+            warm_encoder()
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg not installed")
     def test_clock_encodes_real_h264(self):

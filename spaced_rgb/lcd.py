@@ -95,21 +95,41 @@ def clock_frame(rotation=0, now=None):
     return frame.rotate(-rotation)
 
 
-def encode_frame(frame):
+ENCODE_TIMEOUT = 30  # the first ffmpeg/libx264 run is cold (disk load, CPU spin-up)
+
+
+def encode_frame(frame, timeout=ENCODE_TIMEOUT):
     encoder = shutil.which("ffmpeg")
     if not encoder:
         raise RuntimeError("LCD support needs ffmpeg: install it with sudo apt install ffmpeg")
-    result = subprocess.run([
+    command = [
         encoder, "-hide_banner", "-loglevel", "error", "-f", "rawvideo",
         "-pix_fmt", "rgb24", "-s", "480x480", "-i", "pipe:0", "-frames:v", "1",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast",
         "-tune", "zerolatency", "-profile:v", "baseline", "-level", "3.0",
         "-crf", "25", "-threads", "1", "-x264-params",
         "cabac=0:ref=1:deblock=0:0:0:analyse=0:0:me=dia:subme=0:keyint=24:keyint_min=2:scenecut=0:bframes=0:mbtree=0",
-        "-f", "h264", "pipe:1"], input=frame.convert("RGB").tobytes(), capture_output=True, timeout=10)
+        "-f", "h264", "pipe:1"]
+    for attempt in (1, 2):
+        try:
+            result = subprocess.run(command, input=frame.convert("RGB").tobytes(),
+                                    capture_output=True, timeout=timeout)
+            break
+        except subprocess.TimeoutExpired:
+            if attempt == 2:
+                raise RuntimeError(
+                    f"LCD encoding timed out after {timeout} seconds; try Show on LCD again") from None
     if result.returncode or not result.stdout:
         raise RuntimeError("LCD encoding failed: " + result.stderr.decode(errors="replace")[-800:])
     return result.stdout
+
+
+def warm_encoder():
+    """Encode one frame at start-up so the first click is not cold. Best effort."""
+    try:
+        encode_frame(clock_frame())
+    except Exception:
+        pass
 
 
 def configure_display(device):

@@ -10,6 +10,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 from .core import Engine, Presets, ROOT, rgb
+from .lcd import warm_encoder
 
 
 logger = logging.getLogger(__name__)
@@ -141,6 +142,7 @@ class Window(Gtk.ApplicationWindow):
         outer.add(expander)
         self.refresh_presets()
         self.show_all()
+        self.pool.submit(warm_encoder)
         self.scan()
 
     def report(self, message, details=""):

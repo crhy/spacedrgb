@@ -75,6 +75,15 @@ class Controls(unittest.TestCase):
         self.assertEqual(window.lcd_settings, ("cpu", None, 0))
         self.assertTrue(window.lcd_active)
 
+    def test_startup_warms_lcd_encoder_in_background(self):
+        # issue 2: the first "Show on LCD" click used to hit a cold ffmpeg.
+        with patch("spaced_rgb.app.warm_encoder") as warm, \
+                patch.object(Window, "scan"), patch.object(Window, "refresh_presets"):
+            window = Window(self.application)
+        window.pool.shutdown(wait=True)
+        warm.assert_called_once()
+        window.destroy()
+
     def test_hardware_enable_opens_authentication_without_extra_dialog(self):
         window = self.window
         self.assertEqual(window.setup_button.get_label(), "Hardware Enable")
