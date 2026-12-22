@@ -223,6 +223,33 @@ class Engine:
                     found.append((target, ("liquidctl", dev, channel)))
         except Exception as exc:
             self.warnings.append(f"Cooler: {exc}")
+        try:
+            from .nvidia_logo import NvApi, enumerate_gpus, illum_zones, find_aura_gpus, CHIP_NAMES
+            openrgb_gpus = [t.name for t, (backend, _, _) in found
+                            if backend == "openrgb" and t.kind == "Gpu"]
+            # OpenRGB already handles a GeForce card through its own lists; its
+            # Aura targets are named "ASUS ...". Only fill the gaps it misses.
+            if not any("GeForce" in name or "GTX" in name for name in openrgb_gpus):
+                api = NvApi.load()
+                if api:
+                    for handle, device_id, sub_id in enumerate_gpus(api):
+                        result = illum_zones(api, handle)
+                        if result is None:
+                            continue
+                        zone_types, _ = result
+                        if not zone_types:
+                            continue
+                        name = CHIP_NAMES.get(device_id >> 16, "NVIDIA GeForce RTX GPU")
+                        key = identity("nvidia-illum", device_id, sub_id)
+                        found.append((Target(key, name, "Gpu", ("Static", "Off")),
+                                      ("nvidia-illum", (api, handle), None)))
+            if not any("ASUS" in name for name in openrgb_gpus):
+                for path, addr in find_aura_gpus():
+                    key = identity("aura-gpu", path, addr)
+                    found.append((Target(key, "ASUS Aura GPU", "Gpu", ("Static", "Off")),
+                                  ("aura-gpu", (path, addr), None)))
+        except Exception as exc:
+            self.warnings.append(f"NVIDIA GPU: {exc}")
         counts = {}
         for target, _ in found:
             counts[target.key] = counts.get(target.key, 0) + 1
@@ -307,6 +334,14 @@ class Engine:
                             raise RuntimeError("Device disconnected or identity ambiguous; detect devices again")
                         _, (_, dev, _) = self.targets[key]
                         self._apply_openrgb(dev, effect, color)
+                elif backend == "nvidia-illum":
+                    api, handle = dev
+                    from .nvidia_logo import illum_apply
+                    illum_apply(api, handle, color, brightness, off=(effect == "Off"))
+                elif backend == "aura-gpu":
+                    path, addr = dev
+                    from .nvidia_logo import aura_apply
+                    aura_apply(path, addr, color, off=(effect == "Off"))
                 else:
                     self.stop_lcd()
                     # USB paths and handles can change after a controller reboot.
