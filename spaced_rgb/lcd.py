@@ -230,4 +230,7 @@ class LCDController:
         session, self.session = self.session, None
         self.device = None
         if session is not None:
+            # The encoded frame belongs to the session that produced it.
+            self.cached_key = None
+            self.cached_data = None
             session.close()

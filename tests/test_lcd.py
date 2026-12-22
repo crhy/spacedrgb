@@ -222,6 +222,39 @@ cat >/dev/null; sleep 5
         self.assertTrue(data.startswith(b"\0\0\0\x01"))
         self.assertLess(len(data), 100000)
 
+    def test_stopped_stream_drops_its_temporary_frame(self):
+        # issue 2: the encoded frame of a stopped stream must not be reused by
+        # the next one, whether the stream ended successfully or with an error.
+        controller = LCDController()
+        device = Mock()
+        with TemporaryDirectory() as directory, \
+                patch("spaced_rgb.lcd.STATE", Path(directory)), \
+                patch("spaced_rgb.lcd.encode_frame", return_value=b"h264") as encode, \
+                patch("spaced_rgb.lcd.select_device", return_value={"path": b"cooler"}), \
+                patch("spaced_rgb.lcd.open_device") as opened, \
+                patch("spaced_rgb.lcd.read_version", return_value=("N9,01,HS,SQ,CA_II-Vision,V2.01.041,1.6", None)), \
+                patch("spaced_rgb.lcd.validate_device_version"), \
+                patch("spaced_rgb.lcd.configure_display"), \
+                patch("spaced_rgb.lcd.send_frame") as send:
+            opened.return_value.__enter__.return_value = device
+            path = Path(directory) / "frame.png"
+            Image.new("RGB", (10, 10)).save(path)
+            controller.show("image", path)
+            self.assertEqual(controller.cached_data, b"h264")
+            controller.show("image", path)
+            self.assertEqual(encode.call_count, 1)  # same frame, no new encode
+            controller.close()
+            self.assertIsNone(controller.cached_data)
+            self.assertIsNone(controller.cached_key)
+            send.side_effect = OSError("disconnected")
+            with self.assertRaisesRegex(OSError, "disconnected"):
+                controller.show("image", path)
+            self.assertIsNone(controller.cached_data)
+            self.assertIsNone(controller.cached_key)
+            self.assertEqual(encode.call_count, 2)
+            self.assertEqual(sorted(p.name for p in Path(directory).iterdir()),
+                             ["frame.png", "ga2-firmware.lock"])
+
     def test_image_encoder_cache_and_invalid_mode(self):
         controller = LCDController()
         with self.assertRaises(ValueError):

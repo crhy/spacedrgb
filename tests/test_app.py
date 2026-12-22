@@ -10,6 +10,52 @@ from spaced_rgb.app import Window
 from spaced_rgb.core import rgb
 
 
+class FakeEngine:
+    """Counts overlapping writes per device and holds the first LCD write open."""
+
+    def __init__(self):
+        self.active = {}
+        self.peak = {}
+        self.log = []
+        self.hold = threading.Event()
+        self.first_write = True
+
+    def _enter(self, device):
+        self.active[device] = self.active.get(device, 0) + 1
+        self.peak[device] = max(self.peak.get(device, 0), self.active[device])
+
+    def _leave(self, device):
+        self.active[device] -= 1
+
+    def show_lcd(self, mode, path=None, rotation=0):
+        self._enter("lcd")
+        try:
+            if self.first_write:
+                self.first_write = False
+                self.hold.wait(5)
+                raise RuntimeError("cold encoder")
+            self.log.append(("show", mode, rotation))
+        finally:
+            self._leave("lcd")
+
+    def stop_lcd(self):
+        self.log.append(("stop",))
+
+    def apply(self, selected, color, brightness):
+        results = []
+        for key, effect in selected.items():
+            self._enter("light:" + key)
+            try:
+                self.log.append(("apply", key, effect))
+            finally:
+                self._leave("light:" + key)
+            results.append((key, True, "Lighting command sent"))
+        return results
+
+    def close(self):
+        self.log.append(("close",))
+
+
 @unittest.skipUnless(Gtk.init_check()[0], "Needs a display (use xvfb-run)")
 class Controls(unittest.TestCase):
     @classmethod
@@ -20,15 +66,19 @@ class Controls(unittest.TestCase):
     def setUp(self):
         with patch.object(Window, "scan"), patch.object(Window, "refresh_presets"):
             self.window = Window(self.application)
+        self.add_rows(self.window)
+
+    @staticmethod
+    def add_rows(window):
         for key in ("ram", "gpu", "cooler"):
             check = Gtk.CheckButton()
             effects = Gtk.ComboBoxText()
             effects.append("Static", "Static")
             effects.append("Effect: Rainbow", "Rainbow")
             effects.set_active_id("Effect: Rainbow")
-            check.connect("toggled", self.window.sync_selection)
-            self.window.rows[key] = check, effects
-        self.window.sync_selection()
+            check.connect("toggled", window.sync_selection)
+            window.rows[key] = check, effects
+        window.sync_selection()
 
     def tearDown(self):
         self.window.on_close()
@@ -83,6 +133,59 @@ class Controls(unittest.TestCase):
         window.pool.shutdown(wait=True)
         warm.assert_called_once()
         window.destroy()
+
+    @staticmethod
+    def drain(window, seconds=3):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            GLib.MainContext.default().iteration(False)
+            if not window.busy and not window.pending:
+                return
+            time.sleep(0.005)
+
+    def test_warm_up_race_with_two_clicks_and_a_changed_device(self):
+        # issue 2: the start-up warm-up holds the only worker while the user
+        # clicks Show on LCD twice and switches target before the first request
+        # finishes. Writes stay serialized, the stale result must not stop the
+        # new stream, and the buttons stay usable.
+        warm = threading.Event()
+        engine = FakeEngine()
+        with patch("spaced_rgb.app.warm_encoder", lambda: warm.wait(5)), \
+                patch.object(Window, "scan"), patch.object(Window, "refresh_presets"):
+            window = Window(self.application)
+        window.engine = engine
+        self.add_rows(window)
+        try:
+            window.lcd_mode.set_active_id("clock")
+            window.start_lcd(None)
+            self.assertTrue(window.busy)
+            window.lcd_mode.set_active_id("cpu")
+            window.start_lcd(None)
+            self.assertTrue(window.lcd_active)
+            self.assertEqual(window.lcd_settings, ("cpu", None, 0))
+            window.rows["cooler"][0].set_active(True)
+            window.apply()
+            self.assertEqual(engine.log, [])  # warm-up still holds the worker
+            engine.hold.set()
+            warm.set()
+            self.drain(window)
+            window.lcd_tick()
+            self.drain(window)
+            self.assertEqual(set(engine.peak.values()), {1})
+            self.assertIn(("show", "cpu", 0), engine.log)
+            self.assertIn(("apply", "cooler", "Effect: Rainbow"), engine.log)
+            self.assertTrue(window.lcd_active)
+            self.assertNotIn("cold encoder", window.lcd_status.get_text())
+            self.assertTrue(window.lcd_start.get_sensitive())
+            self.assertTrue(window.lcd_stop.get_sensitive())
+            window.stop_lcd()
+            self.assertFalse(window.lcd_stop.get_sensitive())
+            self.assertTrue(window.lcd_start.get_sensitive())
+        finally:
+            engine.hold.set()
+            warm.set()
+            window.pool.shutdown(wait=True)
+            window.destroy()
 
     def test_hardware_enable_opens_authentication_without_extra_dialog(self):
         window = self.window

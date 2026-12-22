@@ -30,6 +30,7 @@ class Window(Gtk.ApplicationWindow):
         self.selecting = False
         self.lcd_timer = None
         self.lcd_active = False
+        self.lcd_generation = 0
         self.connect("delete-event", self.on_close)
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=20)
         self.add(outer)
@@ -323,6 +324,7 @@ class Window(Gtk.ApplicationWindow):
             return
         self.stop_lcd()
         self.lcd_settings = (mode, path, int(self.lcd_rotation.get_active_id()))
+        self.lcd_generation += 1
         self.lcd_active = True
         self.lcd_stop.set_sensitive(True)
         self.lcd_status.set_text("Starting LCD stream…")
@@ -344,6 +346,7 @@ class Window(Gtk.ApplicationWindow):
         if self.busy:
             return GLib.SOURCE_CONTINUE
         settings = self.lcd_settings
+        generation = self.lcd_generation
         def send():
             try:
                 self.engine.show_lcd(*settings)
@@ -352,7 +355,8 @@ class Window(Gtk.ApplicationWindow):
                 logger.exception("LCD update failed")
                 return str(exc)
         def done(error):
-            if not self.lcd_active:
+            # A restarted stream must not inherit the previous request's result.
+            if not self.lcd_active or generation != self.lcd_generation:
                 return
             if error:
                 self.stop_lcd()
