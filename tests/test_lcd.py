@@ -1,6 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import inspect
 import shutil
 import unittest
 from unittest.mock import Mock, patch
@@ -177,6 +178,12 @@ class LCD(unittest.TestCase):
             encoder = self.fake_encoder(directory, "cat >/dev/null; sleep 11; printf h264")
             with patch("spaced_rgb.lcd.shutil.which", return_value=str(encoder)):
                 self.assertEqual(encode_frame(clock_frame()), b"h264")
+
+    def test_default_encode_timeout_is_the_cold_safe_window(self):
+        # mg/q02 fix: the cold first encode keeps the 30 s default window.
+        from spaced_rgb import lcd
+        self.assertEqual(lcd.ENCODE_TIMEOUT, 30)
+        self.assertEqual(inspect.signature(lcd.encode_frame).parameters["timeout"].default, lcd.ENCODE_TIMEOUT)
 
     def test_timeout_retries_once_and_succeeds(self):
         with TemporaryDirectory() as directory:
