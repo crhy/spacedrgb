@@ -4,7 +4,7 @@
   <name>Spaced RGB</name>
   <summary>Control RGB lighting and the Lian Li cooler display</summary>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>GPL-3.0-or-later</project_license>
+  <project_license>LicenseRef-rhY-1.0 OR GPL-3.0-or-later</project_license>
   <description>
     <p>Set colors, brightness and lighting effects across supported RAM, graphics cards and coolers. Save presets and select all devices together.</p>
     <p>Display images or a large CPU temperature in Fahrenheit on the Lian Li Galahad II LCD. Hardware Enable opens authentication and refreshes device access without restarting the app.</p>

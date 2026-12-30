@@ -2,7 +2,7 @@
 
 A native GTK 3 lighting app for Spaced Linux/MATE. Uses OpenRGB 1.1 for RAM,
 ASUS Aura/motherboard headers and supported GPUs, and liquidctl 1.16.0 for
-Lian Li GA II LCD pump/fan lighting. GPL-3.0-or-later.
+Lian Li GA II LCD pump/fan lighting. rhY License 1.0 (GPL-3.0-or-later fallback).
 
 ## Install and launch
 

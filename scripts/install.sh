@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LicenseRef-rhY-1.0 OR GPL-3.0-or-later
 set -euo pipefail
 rgb_source=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 rgb_dest=${XDG_DATA_HOME:-$HOME/.local/share}/spaced-rgb
@@ -32,7 +32,7 @@ fi
 mkdir -p "$rgb_dest" "$HOME/.local/bin" "${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 if [[ $rgb_source != "$rgb_dest" ]]; then
     cp -a --remove-destination "$rgb_source/spaced_rgb" "$rgb_source/run.py" "$rgb_source/scripts" "$rgb_source/.vendor" \
-        "$rgb_source/.backend" "$rgb_source/docs" "$rgb_source/README.md" "$rgb_source/requirements.txt" "$rgb_source/THIRD_PARTY.md" "$rgb_source/LICENSE" "$rgb_dest/"
+        "$rgb_source/.backend" "$rgb_source/docs" "$rgb_source/README.md" "$rgb_source/requirements.txt" "$rgb_source/THIRD_PARTY.md" "$rgb_source/LICENSE" "$rgb_source/LICENSES" "$rgb_dest/"
 fi
 # Quote paths for the shell launcher, including home directories containing spaces.
 printf '#!/bin/bash\nexec /usr/bin/python3 %q "$@"\n' "$rgb_dest/run.py" > "$HOME/.local/bin/spaced-rgb"

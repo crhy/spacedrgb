@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LicenseRef-rhY-1.0 OR GPL-3.0-or-later
 """Native GA II LCD updater. Explicitly limited to one vendor firmware image."""
 from __future__ import annotations
 

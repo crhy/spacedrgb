@@ -5,7 +5,8 @@ research in [FanControl.LianLi's lighting documentation](https://github.com/lewi
 and its `Galahad2LightingEncoder`: the fan mode is sent directly, with Breathing
 at 4, rather than liquidctl's reversed fan effect table. No C# source is bundled.
 
-Spaced RGB is GPL-3.0-or-later. Hardware protocols are reused from these upstream
+Spaced RGB is rhY License 1.0 with a GPL-3.0-or-later fallback. Hardware
+protocols are reused from these upstream
 projects through their public libraries/SDK, with an independent native adapter
 for the LCD and firmware protocols. Preserve all upstream
 licenses when redistributing their files; installed dependency dist-info folders

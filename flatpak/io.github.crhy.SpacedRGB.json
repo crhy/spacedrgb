@@ -129,7 +129,7 @@
       "name": "spaced-rgb",
       "buildsystem": "simple",
       "build-commands": [
-        "cp -r spaced_rgb scripts docs run.py LICENSE THIRD_PARTY.md README.md /app/share/spaced-rgb/",
+        "cp -r spaced_rgb scripts docs run.py LICENSE LICENSES THIRD_PARTY.md README.md /app/share/spaced-rgb/",
         "install -Dm755 flatpak/spaced-rgb /app/bin/spaced-rgb",
         "install -Dm644 data/io.github.crhy.SpacedRGB.desktop /app/share/applications/io.github.crhy.SpacedRGB.desktop",
         "install -Dm644 data/io.github.crhy.SpacedRGB.metainfo.xml /app/share/metainfo/io.github.crhy.SpacedRGB.metainfo.xml",

@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LicenseRef-rhY-1.0 OR GPL-3.0-or-later
 set -euo pipefail
 if [[ $EUID != 0 ]]; then
     echo "Run with pkexec or sudo, passing the desktop user's numeric UID." >&2

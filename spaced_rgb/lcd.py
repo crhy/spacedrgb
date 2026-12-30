@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LicenseRef-rhY-1.0 OR GPL-3.0-or-later
 """GA II LCD display streaming; no cooling controls or USB resets.
 
 Protocol/encoder reference: sbulav/galahad-linux-control (MIT), see THIRD_PARTY.md.
